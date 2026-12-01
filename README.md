@@ -108,7 +108,7 @@ Toolset `openmail`. The API key never enters the model context.
 
 For a group send, pass `to` as an array, such as `["alex@example.com", "sam@example.com"]`. Everyone in To can see the other To addresses. The same input works with `openmail_reply`, `openmail_create_draft` and `openmail_edit_draft`.
 
-The bundled `openmail` skill covers administration (sender rules, pods, deleting inboxes, feedback) through the `openmail` CLI.
+The bundled `openmail` skill covers administration (sender rules, pods, deleting inboxes, mail app setup over IMAP / SMTP, feedback) through the `openmail` CLI.
 
 ## Drafts
 
