@@ -21,6 +21,7 @@ All errors return a consistent JSON structure:
 | 401 | `unauthorized` | Invalid or missing API key | Check `OPENMAIL_API_KEY` is set and starts with `om_` |
 | 404 | `not_found` | Resource doesn't exist or doesn't belong to your account | Verify the inbox ID or thread ID is correct for this account |
 | 409 | `address_taken` | Mailbox name or address already in use | Choose a different `--mailbox-name` |
+| 409 | `api_key_in_use` | The key still has mail app (IMAP / SMTP) access, so it cannot be revoked | Run `openmail inbox keys update --inbox-id <id> --key-id <key_id> --mail-access false`, then revoke again |
 | 422 | `recipient_suppressed` | Recipient is on the suppression list | The recipient previously unsubscribed or reported spam; do not contact them |
 | 429 | `rate_limit_exceeded` | Too many requests | Check `Retry-After` header and wait before retrying |
 | 429 | `cold_outreach_limit` | Cold send limit exceeded for new inbox | New inboxes have a warm-up period; see [email deliverability docs](https://docs.openmail.sh/best-practices/email-deliverability) |

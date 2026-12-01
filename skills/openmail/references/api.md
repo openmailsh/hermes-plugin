@@ -168,6 +168,34 @@ Inbox object:
 }
 ```
 
+### Inbox keys and mail apps
+
+```bash
+openmail inbox keys list --inbox-id "inb_..."
+openmail inbox keys revoke --inbox-id "inb_..." --key-id "<key_id>"
+
+# Mail app (IMAP / SMTP) access, CLI 0.16.0+
+openmail inbox mail-client --inbox-id "inb_..." --json
+openmail inbox keys create --inbox-id "inb_..." --name "Apple Mail" --mail-access --json
+openmail inbox keys update --inbox-id "inb_..." --key-id "<key_id>" --mail-access true
+openmail inbox keys update --inbox-id "inb_..." --key-id "<key_id>" --mail-access false
+```
+
+`create` returns the token once. With `--mail-access`, a mail app signs in with the inbox's full address as the username and that token as the password. `--mail-access false` signs mail apps out within seconds and the key keeps working for the API. Revoke returns `409 api_key_in_use` while access is on, so turn it off first.
+
+Settings (`mail-client`):
+
+```json
+{
+  "inboxId": "inb_...",
+  "username": "support@example.openmail.sh",
+  "imap": { "host": "imap.openmail.sh", "port": 993 },
+  "smtp": { "host": "smtp.openmail.sh", "port": 465 }
+}
+```
+
+Both servers use SSL/TLS from connect. Every key object includes `mailAccess`.
+
 ---
 
 ## REST API
@@ -254,6 +282,18 @@ GET /v1/inboxes/{id}/messages?direction=inbound&limit=20&offset=0
 ### GET /v1/attachments/{messageId}/{attachmentId}
 
 Use the message attachment's `url` to download its bytes with the same bearer credentials used to read the message. Append `/text` for extracted text. Each attachment has its own ID, including files with identical names. A filename in the same route selects the first matching attachment.
+
+### Inbox keys and mail client settings
+
+| Endpoint | Behavior |
+| --- | --- |
+| `GET /v1/inboxes/{id}/mail-client` | Returns `{inboxId, username, imap: {host, port}, smtp: {host, port}}`. Any key that can reach the inbox, including its own inbox-scoped key. |
+| `GET /v1/inboxes/{id}/api-keys` | Lists the inbox's keys. Each includes `mailAccess`. |
+| `POST /v1/inboxes/{id}/api-keys` | Accepts `name` and `mailAccess: true` for a key that mail apps can sign in with. Returns the token once. |
+| `PATCH /v1/inboxes/{id}/api-keys/{keyId}` | `{ "mailAccess": true }` or `false`. Off signs mail apps out within seconds and the key keeps working for the API. |
+| `DELETE /v1/inboxes/{id}/api-keys/{keyId}` | Revokes the key. Returns `409 api_key_in_use` while `mailAccess` is on. |
+
+Listing, creating, updating and revoking keys needs an account-wide key or a pod-scoped key for the inbox's pod.
 
 ---
 
