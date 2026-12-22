@@ -329,6 +329,31 @@ def test_gateway_home_channel_notice_never_reaches_sender(tmp_path, monkeypatch)
     assert result.success and api.sent == []
 
 
+@pytest.mark.parametrize("text", [
+    "Sorry, I encountered an error (RuntimeStoreError).\ninvalid_params\nTry again or use /reset to start a fresh session.",
+    "⚠️ Something went wrong and I couldn't finish this reply. Use /retry to try again.",
+    "⚠️ Hermes refused this message (invalid_params), so it was not saved or answered.",
+])
+def test_gateway_failure_goes_to_home_channel_not_sender(tmp_path, monkeypatch, text):
+    api, adapter = _channel_adapter(tmp_path, monkeypatch)
+    notices = []
+
+    async def deliver(message):
+        notices.append(message)
+        return True
+
+    adapter._deliver_notice = deliver
+    result = run(adapter.send("ada@x.io", text))
+    assert result.success and api.sent == []
+    assert len(notices) == 1 and "ada@x.io" in notices[0] and text in notices[0]
+
+
+def test_agent_apology_still_reaches_sender(tmp_path, monkeypatch):
+    api, adapter = _channel_adapter(tmp_path, monkeypatch)
+    assert run(adapter.send("ada@x.io", "Sorry for the delay, here is the invoice.")).success
+    assert api.sent[-1]["body"] == "Sorry for the delay, here is the invoice."
+
+
 def test_tool_reply_preempts_final_text(tmp_path, monkeypatch):
     from openmail_plugin import tools
     api, adapter = _channel_adapter(tmp_path, monkeypatch)

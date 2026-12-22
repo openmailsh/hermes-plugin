@@ -33,6 +33,33 @@ _DOWNLOAD_CEILING = 25 * 1024 * 1024
 # Hermes sends these to the chat on first contact. On other platforms that is the operator; here it is
 # whoever emailed the agent.
 _HERMES_NOTICE_PREFIXES = ("📬 No home channel is set",)
+# Hermes answers a failed or refused turn on the chat it came from. Here that would email gateway
+# diagnostics ("... (RuntimeStoreError) ... use /reset") to whoever wrote in, so they go to the
+# operator's home channel. English is the fallback; the live catalog adds the operator's locale.
+_HERMES_FAILURE_PREFIXES = (
+    "Sorry, I encountered an error",
+    "⚠️ Something went wrong and I couldn't finish this reply",
+    "⚠️ Hermes refused this message",
+)
+_HERMES_FAILURE_KEYS = ("gateway.notify.turn_error", "gateway.errors.generic_failed")
+
+
+def _failure_prefixes() -> tuple:
+    prefixes = list(_HERMES_FAILURE_PREFIXES)
+    try:
+        from agent.i18n import t  # type: ignore
+
+        for key in _HERMES_FAILURE_KEYS:
+            text = t(key)
+            if text and text != key:
+                prefixes.append(text.split("{", 1)[0].rstrip(".").strip()[:60])
+    except Exception:  # noqa: BLE001 — outside Hermes, or a catalog without these keys
+        pass
+    return tuple(p for p in prefixes if len(p) >= 12)
+
+
+def is_gateway_failure(text: str) -> bool:
+    return text.startswith(_failure_prefixes())
 _FIND_RETRIES = (0.5, 1.5, 3.0)  # the API row can lag the websocket frame by a moment
 
 
@@ -454,6 +481,11 @@ class OpenMailAdapter(BasePlatformAdapter):
         if text.startswith(_HERMES_NOTICE_PREFIXES):
             # Gateway housekeeping meant for the operator, not for whoever emailed the agent.
             logger.info("[OpenMail] dropped gateway notice to %s: %s", chat_id, text[:80].replace("\n", " "))
+            return SendResult(success=True)
+        if is_gateway_failure(text):
+            logger.warning("[OpenMail] kept gateway error for %s out of email: %s", chat_id,
+                           text[:160].replace("\n", " "))
+            await self._deliver_notice(f"OpenMail: Hermes could not answer mail from {chat_id}.\n\n{text}")
             return SendResult(success=True)
         ctx = self._context_for(chat_id, metadata)
         if ctx and _tools.consume_tool_reply(ctx.thread_id):
