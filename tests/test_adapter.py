@@ -333,6 +333,13 @@ def test_gateway_home_channel_notice_never_reaches_sender(tmp_path, monkeypatch)
     "Sorry, I encountered an error (RuntimeStoreError).\ninvalid_params\nTry again or use /reset to start a fresh session.",
     "⚠️ Something went wrong and I couldn't finish this reply. Use /retry to try again.",
     "⚠️ Hermes refused this message (invalid_params), so it was not saved or answered.",
+    # Sent to the correspondent in a live run against a provider that never answered:
+    "⏳ Provider temporarily unavailable — retrying automatically in 18s (cycle 1/5); send /stop to cancel",
+    "⏳ Working — 3 min — iteration 1",
+    "⏳ Automatic recovery gave up after 5 cycles — the provider is still unavailable.",
+    "custom didn't respond in time on any of 3 attempts — it looks temporarily unavailable. Wait a minute and "
+    "send /retry, or switch models with /model. To avoid this in future, add a backup provider with "
+    "`hermes fallback add`.\n\nProvider said: Connection error.",
 ])
 def test_gateway_failure_goes_to_home_channel_not_sender(tmp_path, monkeypatch, text):
     api, adapter = _channel_adapter(tmp_path, monkeypatch)
@@ -348,10 +355,15 @@ def test_gateway_failure_goes_to_home_channel_not_sender(tmp_path, monkeypatch, 
     assert len(notices) == 1 and "ada@x.io" in notices[0] and text in notices[0]
 
 
-def test_agent_apology_still_reaches_sender(tmp_path, monkeypatch):
+@pytest.mark.parametrize("text", [
+    "Sorry for the delay, here is the invoice.",
+    "The new pricing is at https://example.com/new and the docs at example.com/model.",
+    "Files are in src/reset and api/retry; we can reset the plan next week.",
+])
+def test_agent_apology_still_reaches_sender(tmp_path, monkeypatch, text):
     api, adapter = _channel_adapter(tmp_path, monkeypatch)
-    assert run(adapter.send("ada@x.io", "Sorry for the delay, here is the invoice.")).success
-    assert api.sent[-1]["body"] == "Sorry for the delay, here is the invoice."
+    assert run(adapter.send("ada@x.io", text)).success
+    assert api.sent[-1]["body"] == text
 
 
 def test_tool_reply_preempts_final_text(tmp_path, monkeypatch):
