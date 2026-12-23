@@ -140,6 +140,26 @@ def _register_skills(ctx: Any) -> None:
             ctx.register_skill(child.name, skill_md, description="OpenMail CLI and API reference for agents")
 
 
+def _display_kwargs() -> Dict[str, Any]:
+    """Email display defaults: no heartbeats, progress or retry banners. Each would be a separate email to
+    whoever wrote in. Hermes' own email platform registers ``minimal`` too. Older Hermes rejects unknown
+    ``register_platform`` keys, so pass them only when ``PlatformEntry`` has the fields."""
+    try:
+        from dataclasses import fields
+
+        from gateway.platform_registry import PlatformEntry  # type: ignore
+
+        names = {f.name for f in fields(PlatformEntry)}
+    except Exception:  # noqa: BLE001 — outside Hermes
+        return {}
+    kwargs: Dict[str, Any] = {}
+    if "display_tier" in names:
+        kwargs["display_tier"] = "minimal"
+    if "display_overrides" in names:
+        kwargs["display_overrides"] = {"suppress_warning_notifications": True}
+    return kwargs
+
+
 def register(ctx: Any) -> None:
     """Plugin entry point, called by the Hermes plugin system."""
     ctx.register_platform(
@@ -161,6 +181,7 @@ def register(ctx: Any) -> None:
         emoji="📬",
         allow_update_command=False,
         platform_hint=PLATFORM_HINT,
+        **_display_kwargs(),
     )
     register_tools(ctx)
     _register_skills(ctx)
