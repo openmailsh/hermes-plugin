@@ -95,7 +95,7 @@ Toolset `openmail`. The API key never enters the model context.
 | `openmail_delete_draft` | Permanently discard the reviewed draft and its attachments without sending |
 | `openmail_reply` | Reply to the last inbound sender in a thread, or set `to` to choose recipients |
 | `openmail_list_threads` | Threads in an inbox, newest first |
-| `openmail_read_thread` | Every message in a thread; marks it read |
+| `openmail_read_thread` | Newest 50 messages by default, oldest first within each page. Set `limit` to 1–100. When `has_more` is true, pass `next_before` as `before` with the same `thread_id`. Set `mark_read: false` to leave the read state unchanged. |
 | `openmail_list_messages` | Messages in an inbox. Pass `query` to search and `direction` to filter inbound or outbound mail. |
 | `openmail_create_folder`, `openmail_rename_folder`, `openmail_delete_folder` | Manage custom folders and their descendants |
 | `openmail_move_message`, `openmail_restore_message` | File a message or restore it from Trash |

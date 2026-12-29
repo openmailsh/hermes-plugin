@@ -38,7 +38,7 @@ Mail goes through the `openmail_*` tools. The `openmail` CLI is for administrati
 | `openmail_delete_draft` | Permanently discard the reviewed draft and its files when instructed |
 | `openmail_reply` | Answer the last inbound sender using `thread_id` and `body`, or set `to` to choose recipients |
 | `openmail_list_threads` | List threads, newest first; `is_read: false` gives only unread ones |
-| `openmail_read_thread` | Read every message in a thread, oldest first; marks it read |
+| `openmail_read_thread` | Read the newest 50 messages by default, oldest first within the page. Use `limit` (1–100). When `has_more` is true, pass `next_before` as `before` with the same `thread_id` for older messages. Marks the thread read unless `mark_read` is false. |
 | `openmail_list_messages` | Search with `query` (for example, `invoice acme`), optionally filter by `direction` |
 | `openmail_list_folders` | Find a folder by its full name or standard role and get its numeric ID |
 | `openmail_list_folder_messages` | Browse a folder by `folder_id` in the same inbox, newest first |
