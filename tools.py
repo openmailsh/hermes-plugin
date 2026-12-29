@@ -321,7 +321,7 @@ def openmail_reply(args: Dict[str, Any], api: OpenMailApi) -> Any:
     inbox_id = str(args.get("inbox_id") or "").strip()
     if not to or not inbox_id:
         # Fill in from the thread: answer the last inbound sender, from the inbox that received it.
-        for message in reversed(api.thread_messages(thread_id)):
+        for message in api.iter_thread_messages(thread_id):
             if message.get("direction") == "inbound":
                 to = to or str(message.get("fromAddr") or "")
                 inbox_id = inbox_id or str(message.get("inboxId") or "")
@@ -347,13 +347,13 @@ def openmail_read_thread(args: Dict[str, Any], api: OpenMailApi) -> Any:
     thread_id = str(args.get("thread_id") or "").strip()
     if not thread_id:
         raise ValueError("thread_id is required")
-    messages = api.thread_messages(thread_id)
+    page = api.thread_page(thread_id, limit=args.get("limit"), before=args.get("before"))
     if args.get("mark_read", True):
         try:
             api.mark_thread(thread_id, is_read=True)
         except OpenMailApiError as exc:
             logger.debug("[OpenMail] mark read failed: %s", exc)
-    return {"thread_id": thread_id, "messages": messages}
+    return {"thread_id": thread_id, **page}
 
 
 def openmail_list_messages(args: Dict[str, Any], api: OpenMailApi) -> Any:
@@ -597,10 +597,14 @@ TOOLS: List[tuple[str, str, Dict[str, Any], Callable[[Dict[str, Any], OpenMailAp
              {"inbox_id": _INBOX, "limit": {"type": "integer"}, "offset": {"type": "integer"},
               "is_read": {"type": "boolean", "description": "Filter by read state."}}),
      openmail_list_threads),
-    ("openmail_read_thread", "Read every message in a thread, including its attachment IDs.",
-     _schema("openmail_read_thread", "Read every message in a thread, oldest first, and mark it read. "
+    ("openmail_read_thread", "Read a page of messages in a thread, including attachment IDs.",
+     _schema("openmail_read_thread", "Read the newest 50 messages by default, oldest first within the page. "
+             "If has_more is true, pass next_before as before to get older messages. "
              "Use attachments[].id with openmail_attachment_text.",
-             {"thread_id": {"type": "string"}, "mark_read": {"type": "boolean", "description": "Default true."}},
+             {"thread_id": {"type": "string"},
+              "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50},
+              "before": {"type": "string", "minLength": 1, "description": "Return messages older than this message ID."},
+              "mark_read": {"type": "boolean", "description": "Mark the thread read. Default true."}},
              ["thread_id"]),
      openmail_read_thread),
     ("openmail_list_messages", "List or search individual messages and their attachment IDs in an inbox.",

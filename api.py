@@ -188,8 +188,36 @@ class OpenMailApi:
         return self.request("GET", f"/v1/inboxes/{inbox_id}/messages",
                             params={"direction": direction, "limit": limit, "offset": offset, "q": query})
 
-    def thread_messages(self, thread_id: str) -> List[Dict[str, Any]]:
-        return _pick_list(self.request("GET", f"/v1/threads/{thread_id}/messages"), "data", "messages")
+    def thread_page(self, thread_id: str, *, limit: Optional[int] = None,
+                    before: Optional[str] = None) -> Dict[str, Any]:
+        if limit is not None and (type(limit) is not int or not 1 <= limit <= 100):
+            raise ValueError("limit must be an integer from 1 to 100")
+        if before is not None and (not isinstance(before, str) or not before.strip()):
+            raise ValueError("before must be a message ID")
+        page = self.request("GET", f"/v1/threads/{quote(thread_id, safe='')}/messages",
+                            params={"limit": limit, "before": before})
+        messages = _pick_list(page, "data", "messages")
+        meta = page if isinstance(page, dict) else {}
+        more = bool(meta.get("hasMore"))
+        cursor = messages[0].get("id") if more and messages else None
+        if more and not cursor:
+            raise ValueError("Missing cursor for older thread messages")
+        return {"messages": messages, "total": meta.get("total", len(messages)),
+                "has_more": more, "next_before": cursor}
+
+    def iter_thread_messages(self, thread_id: str) -> Iterable[Dict[str, Any]]:
+        """Search newest first, fetching older pages only when needed."""
+        before = None
+        seen = set()
+        while True:
+            page = self.thread_page(thread_id, before=before)
+            yield from reversed(page["messages"])
+            before = page["next_before"]
+            if not before:
+                return
+            if before in seen:
+                raise ValueError("Repeated cursor while reading older thread messages")
+            seen.add(before)
 
     def mark_thread(self, thread_id: str, *, is_read: bool) -> Any:
         return self.request("PATCH", f"/v1/threads/{thread_id}", json={"is_read": is_read})
@@ -197,7 +225,7 @@ class OpenMailApi:
     def find_message(self, thread_id: str, message_id: str) -> Optional[Dict[str, Any]]:
         """The API's copy of one message, or None when the (thread, message) pair isn't visible to this key."""
         try:
-            for message in self.thread_messages(thread_id):
+            for message in self.iter_thread_messages(thread_id):
                 if message.get("id") == message_id:
                     return message
             return None

@@ -277,7 +277,7 @@ def test_group_send_uses_ordered_json_and_repeated_form_fields(home, send, conte
 def test_reply_uses_last_inbound_sender_only_when_to_is_omitted(monkeypatch):
     api = FakeApi()
     messages = [{"direction": "inbound", "fromAddr": "sender@example.com", "inboxId": "i"}]
-    monkeypatch.setattr(api, "thread_messages", lambda thread: messages, raising=False)
+    monkeypatch.setattr(api, "iter_thread_messages", lambda thread: iter(messages), raising=False)
     args = {"thread_id": "thread", "body": "b"}
     tools.openmail_reply(args, api)
     assert api.sent[0]["to"] == "sender@example.com"
@@ -287,6 +287,47 @@ def test_reply_uses_last_inbound_sender_only_when_to_is_omitted(monkeypatch):
     with pytest.raises(ValueError, match="To addresses"):
         tools.openmail_reply({**args, "to": []}, api)
     assert len(api.sent) == 2
+
+
+def test_read_thread_pages_and_finds_an_older_sender(monkeypatch):
+    import httpx
+    import json
+    from openmail_plugin.api import OpenMailApi
+
+    seen = []
+
+    def handle(request):
+        seen.append((request.method, dict(request.url.params)))
+        if request.method == "PATCH":
+            return httpx.Response(200, json={"ok": True})
+        assert request.url.path == "/v1/threads/t/messages"
+        if request.url.params.get("before") == "msg+2":
+            return httpx.Response(200, json={"total": 3, "hasMore": False, "data": [
+                {"id": "msg1", "direction": "inbound", "fromAddr": "sender@example.com", "inboxId": "i"},
+            ]})
+        return httpx.Response(200, json={"total": 3, "hasMore": True, "data": [
+            {"id": "msg+2", "direction": "outbound"}, {"id": "msg3", "direction": "outbound"},
+        ]})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        api = OpenMailApi("https://api.test", "om_test", client=client)
+        monkeypatch.setattr(tools, "_api", api)
+        read = tools._tool(tools.openmail_read_thread)
+        page = json.loads(read({"thread_id": "t", "limit": 2, "mark_read": False}))
+        assert seen == [("GET", {"limit": "2"})]
+        assert page["total"] == 3 and page["has_more"] and page["next_before"] == "msg+2"
+        assert [m["id"] for m in page["messages"]] == ["msg+2", "msg3"]
+        older = json.loads(read({"thread_id": "t", "before": page["next_before"]}))
+        assert seen[-2:] == [("GET", {"before": "msg+2"}), ("PATCH", {})]
+        assert not older["has_more"] and older["next_before"] is None
+        assert api.find_message("t", "msg1") == older["messages"][0]
+        assert seen[-2:] == [("GET", {}), ("GET", {"before": "msg+2"})]
+        monkeypatch.setattr(api, "send", lambda **kwargs: kwargs)
+        reply = tools.openmail_reply({"thread_id": "t", "body": "Hello"}, api)
+        assert reply["to"] == "sender@example.com" and reply["inbox_id"] == "i"
+        for limit in [0, 101, 2.5, True]:
+            with pytest.raises(ValueError, match="limit"):
+                api.thread_page("t", limit=limit)
 
 
 def test_api_identifies_itself_to_openmail():
